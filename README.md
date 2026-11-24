@@ -13,20 +13,20 @@ npm run dev
 Open `http://localhost:3000` and provide:
 
 - A website URL.
-- A Figma frame URL containing `node-id`.
-- A Figma personal access token, unless `FIGMA_TOKEN` is set on the server.
+- For design comparisons, a Figma frame URL containing `node-id` and a personal access token, unless `FIGMA_TOKEN` is set on the server.
 - One analysis mode.
 - A viewport and tolerance profile.
 
-**Include header and footer** is enabled by default in every mode. Clear it to omit `header`, `footer`, `#mc-header`, `#mc-footer`, `.mc-header`, and `.mc-footer` from analysis without removing those elements from the rendered page.
+**Include header and footer** is enabled by default for design comparisons. Clear it to omit `header`, `footer`, `#mc-header`, `#mc-footer`, `.mc-header`, and `.mc-footer` from analysis without removing those elements from the rendered page.
 
 ## Analysis modes
 
 Exactly one mode runs per request:
 
 - **Full Design QA** analyzes hierarchy, missing and extra elements, relative geometry, padding, gaps, alignment, typography, colors, borders, radii, opacity, shadow presence, content, and component coverage.
-- **Wording only** keeps the existing phrase and section comparison report. Only changed, missing, and extra wording is highlighted.
-- **Style/spacing only** keeps the focused semantic auto-layout and token report. It compares Figma padding, item spacing, alignment, typography, and text color with computed CSS.
+- **Wording only** reports changed, missing, and extra phrases by section. Changed words are highlighted in the table. Screenshot labels jump to the annotated location, and **Copy finding** copies the expected and actual copy with reproduction details.
+- **Business rule** checks that a button is enabled with all configured text fields filled and disabled when each field is blank in turn. Enter the button selector, then add each required field selector and a valid test value. This mode runs without Figma and captures a screenshot for failed steps.
+- **Style/spacing only** opens an adjustable overlay of the website and Figma frame normalized to the selected viewport. It also compares Figma padding, item spacing, alignment, typography, and text color with computed CSS.
 
 Submitting an array or combined test type returns `400` with `Select exactly one test type`.
 

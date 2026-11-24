@@ -13,6 +13,18 @@
   </main>
   <footer id="mc-footer" class="mc-footer"><p>Website footer text</p></footer>
   <script>
+    if (new URLSearchParams(location.search).has('businessRule')) {
+      const email = document.querySelector('#email');
+      const name = document.createElement('input');
+      name.id = 'customer-name';
+      email.after(name);
+      const update = () => {
+        document.querySelector('#continue').disabled = !email.validity.valid || !email.value || !name.value;
+      };
+      email.addEventListener('input', update);
+      name.addEventListener('input', update);
+      update();
+    }
     document.querySelector('#continue').addEventListener('click', () => {
       if (!document.querySelector('#email').value) document.querySelector('#message').hidden = false;
     });

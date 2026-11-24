@@ -77,7 +77,7 @@ test('run uses Figma dimensions and reports phrases by section', async () => {
     });
     assert.deepEqual(pixel(websiteOverlay, addedRegion.x, addedRegion.y), [239, 49, 49, 255], 'website-only text should be outlined');
     await fixturePage.close();
-    const page = await browser.newPage();
+    const page = await browser.newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
     await page.goto(base);
     assert.equal(await page.locator('.viewport-fields').isVisible(), false);
     assert.equal(await page.locator('#score-panel').isVisible(), false);
@@ -91,6 +91,14 @@ test('run uses Figma dimensions and reports phrases by section', async () => {
     await page.waitForFunction(() => ['failed', 'passed', 'error'].includes(document.querySelector('#status').textContent));
     assert.equal(await page.locator('.comparison-section tbody tr').count(), 3);
     assert.equal(await page.locator('#wording-overlay figure').count(), 2);
+    const changed = wordingRows.find(row => row.kind === 'changed');
+    assert.deepEqual(await page.locator('#comparisons mark').allTextContents(), ['now']);
+    await page.getByRole('button', { name: `Copy finding ${changed.label}` }).click();
+    await page.waitForFunction(() => document.querySelector('#copy-status').textContent.startsWith('Copied finding'));
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(copied, /Expected: Continue now\r?\nActual: Continue\r?\nScreenshot:/);
+    assert.match(copied, /Viewport: 500 × 700/);
+    assert.equal(await page.locator('#wording-overlay a[download]').count(), 2);
     for (const row of wordingRows) {
       const source = row.kind === 'missing' ? 'Figma' : 'website';
       const jump = page.getByRole('link', { name: `Show ${row.label} on the ${source} screenshot` });
@@ -116,7 +124,7 @@ test('run uses Figma dimensions and reports phrases by section', async () => {
   }
 });
 
-test('style/spacing mode passes, fails, respects header/footer, and rejects multiple modes', async () => {
+test('style/spacing and business rules report results with browser evidence', async () => {
   const port = 34000 + Math.floor(Math.random() * 10000);
   const base = `http://127.0.0.1:${port}`;
   const server = spawn(process.execPath, ['--import', './test/mock-figma.mjs', 'server.js'], {
@@ -193,6 +201,10 @@ test('style/spacing mode passes, fails, respects header/footer, and rejects mult
     await page.locator('button.primary-action').click();
     await page.waitForFunction(() => ['failed', 'passed', 'error'].includes(document.querySelector('#status').textContent));
     assert.equal(await page.locator('#status').textContent(), 'passed');
+    assert.equal(await page.locator('[data-view=overlay]').evaluate(button => button.classList.contains('active')), true);
+    assert.match(await page.locator('.overlay-view img').first().getAttribute('src'), /figma-normalized\.png$/);
+    await page.locator('#overlay-opacity').fill('75');
+    assert.equal(await page.locator('#website-overlay-image').evaluate(image => image.style.opacity), '0.75');
 
     await page.locator('select[name=testType]').selectOption('design-qa');
     await page.locator('input[name=url]').fill(`${base}/style-fixture.html?spacingMismatch=1`);
@@ -210,6 +222,46 @@ test('style/spacing mode passes, fails, respects header/footer, and rejects mult
     assert.equal(await page.locator('#website-overlay-image').count(), 1);
     await page.locator('[data-view=diff]').click();
     assert.equal(await page.locator('.diff-view img').count(), 1);
+
+    const selector = page.locator('select[name=testType]');
+    await selector.selectOption('business');
+    assert.equal(await page.locator('input[name=figmaUrl]').isVisible(), false);
+    await page.locator('input[name=url]').fill(`${base}/fixture.html?businessRule=1`);
+    await page.locator('input[name=businessButton]').fill('#continue');
+    const fields = [
+      { selector: '#email', value: 'qa@example.com' },
+      { selector: '#customer-name', value: 'Test Customer' }
+    ];
+    await page.getByRole('button', { name: 'Add required field' }).click();
+    for (const [index, field] of fields.entries()) {
+      await page.getByLabel('Required field selector').nth(index).fill(field.selector);
+      await page.getByLabel('Valid test value').nth(index).fill(field.value);
+    }
+    await page.getByRole('button', { name: 'Check business rule' }).click();
+    await page.locator('#business-report').waitFor();
+    await page.waitForFunction(() => document.querySelector('#status').textContent === 'passed');
+    assert.equal(await page.locator('#business-report tbody tr').count(), 3);
+    assert.equal(await page.locator('#visual-panel').isVisible(), false);
+    assert.match(await page.locator('#summary').textContent(), /3 of 3 business rule steps passed/);
+
+    const failedRule = await runRequest({
+      testType: 'business', url: `${base}/fixture.html`,
+      businessRule: { button: '#continue', fields: [fields[0]] }
+    });
+    assert.equal(failedRule.status, 'failed');
+    assert.equal(failedRule.figmaUrl, undefined);
+    const [filled, blank] = failedRule.businessRule.steps;
+    assert.equal(filled.status, 'passed');
+    assert.equal(blank.expected, 'Disabled');
+    assert.equal(blank.actual, 'Enabled');
+    assert.equal(blank.status, 'failed');
+    assert.equal((await fetch(`${base}${blank.screenshot}`)).status, 200);
+
+    const invalidRule = await fetch(`${base}/api/runs`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ testType: 'business', url: `${base}/fixture.html` })
+    });
+    assert.equal(invalidRule.status, 400);
   } finally {
     if (browser) await browser.close();
     server.kill();

@@ -3,11 +3,18 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
+export async function saveNormalizedFigma(figmaPath, runDir, runId, viewport) {
+  const buffer = await sharp(figmaPath).resize(viewport.width, viewport.height, { fit: 'fill' }).png().toBuffer();
+  await writeFile(path.join(runDir, 'figma-normalized.png'), buffer);
+  return {
+    buffer,
+    artifact: { type: 'figma-normalized', label: 'Figma normalized to the test viewport', url: `/artifacts/${runId}/figma-normalized.png` }
+  };
+}
+
 export async function createVisualArtifacts({ currentPath, figmaPath, runDir, runId, viewport, pixelThreshold = 28 }) {
   const currentBuffer = await sharp(currentPath).resize(viewport.width, viewport.height, { fit: 'fill' }).png().toBuffer();
-  const figmaBuffer = await sharp(figmaPath).resize(viewport.width, viewport.height, { fit: 'fill' }).png().toBuffer();
-  const normalizedPath = path.join(runDir, 'figma-normalized.png');
-  await writeFile(normalizedPath, figmaBuffer);
+  const { buffer: figmaBuffer, artifact } = await saveNormalizedFigma(figmaPath, runDir, runId, viewport);
   const overlayBuffer = await sharp(figmaBuffer).composite([{ input: currentBuffer, blend: 'over', opacity: 0.5 }]).png().toBuffer();
   await writeFile(path.join(runDir, 'comparison-overlay.png'), overlayBuffer);
 
@@ -28,7 +35,7 @@ export async function createVisualArtifacts({ currentPath, figmaPath, runDir, ru
   return {
     pixelDifferenceRatio: changed / (current.width * current.height),
     artifacts: [
-      { type: 'figma-normalized', label: 'Figma normalized to the test viewport', url: `/artifacts/${runId}/figma-normalized.png` },
+      artifact,
       { type: 'comparison-overlay', label: '50% visual overlay', url: `/artifacts/${runId}/comparison-overlay.png` },
       { type: 'difference-map', label: 'Perceptual difference map (supporting evidence)', url: `/artifacts/${runId}/difference-map.png` }
     ]
